@@ -7,54 +7,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   </head>
   <body>
-    <main class="card">
-      <header>
-        <div class="logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="5" y="11" width="14" height="10" rx="3" />
-            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-          </svg>
-        </div>
-        <h1>Locked</h1>
-        <p class="subtitle">Enter your daily usage to see your segment and recommended plan.</p>
-      </header>
-
-      <form id="predict-form" novalidate>
-        <label class="field">
-          <span>App usage</span>
-          <div class="input-wrap">
-            <input id="app_usage_time" type="number" min="0" step="1" inputmode="numeric" placeholder="240" required />
-            <em>min / day</em>
-          </div>
-        </label>
-
-        <label class="field">
-          <span>Screen-on time</span>
-          <div class="input-wrap">
-            <input id="screen_on_time" type="number" min="0" max="24" step="0.1" inputmode="decimal" placeholder="5.0" required />
-            <em>hrs / day</em>
-          </div>
-        </label>
-
-        <label class="field">
-          <span>Apps installed</span>
-          <div class="input-wrap">
-            <input id="number_of_apps_installed" type="number" min="0" step="1" inputmode="numeric" placeholder="50" required />
-            <em>apps</em>
-          </div>
-        </label>
-
-        <button id="submit-btn" type="submit">Get Recommendation</button>
-      </form>
-
-      <section id="result" class="result" hidden aria-live="polite">
-        <span id="result-tier" class="pill"></span>
-        <h2 id="result-segment"></h2>
-        <p id="result-action"></p>
-      </section>
-
-      <p id="error" class="error" hidden role="alert"></p>
-    </main>
+    <h1>Locked</h1>
+    <p id="status">Loading…</p>
+    <table id="sample" hidden>
+      <thead></thead>
+      <tbody></tbody>
+    </table>
     <script src="{{ url_for('static', filename='script.js') }}"></script>
   </body>
 </html>
