@@ -74,7 +74,8 @@ label span {
   font-weight: 380;
 }
 
-input {
+input,
+select {
   width: 100%;
   margin-top: 6px;
   padding: 12px 14px;
@@ -84,7 +85,19 @@ input {
   border-radius: 12px;
   font: inherit;
   font-size: 1.05rem;
+}
+
+input {
   appearance: textfield;
+}
+
+select {
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6.5 8 10.5 12 6.5' stroke='%236d5c4e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  appearance: none;
+  cursor: pointer;
 }
 
 input::-webkit-outer-spin-button,
@@ -93,7 +106,8 @@ input::-webkit-inner-spin-button {
   margin: 0;
 }
 
-input:focus {
+input:focus,
+select:focus {
   outline: 2px solid #e7c48a;
   border-color: #b9833a;
 }

@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+const SCREEN_ON_HOURS = Array.from({ length: 25 }, (_, hour) => hour);
+
 export default function App() {
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
@@ -57,15 +59,13 @@ export default function App() {
         <label>
           Screen-on time
           <span>hours per day</span>
-          <input
-            id="screen_on_hours"
-            name="screen_on_hours"
-            type="number"
-            min="0"
-            max="24"
-            step="0.1"
-            required
-          />
+          <select id="screen_on_hours" name="screen_on_hours" defaultValue="4" required>
+            {SCREEN_ON_HOURS.map((hour) => (
+              <option key={hour} value={hour}>
+                {hour} {hour === 1 ? "hour" : "hours"}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           Apps installed
