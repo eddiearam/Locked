@@ -5,7 +5,7 @@ from pathlib import Path
 
 import psycopg2
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, request, send_from_directory
 from psycopg2.extras import RealDictCursor
 
 # Training StandardScaler and k=3 centers from fit_clusters.py
@@ -43,6 +43,7 @@ SEGMENTS = (
 )
 
 ROOT = Path(__file__).resolve().parent
+DIST = ROOT / "frontend" / "dist"
 load_dotenv(ROOT / ".env")
 
 app = Flask(__name__)
@@ -61,7 +62,12 @@ def get_connection():
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    return send_from_directory(DIST, "index.html")
+
+
+@app.get("/assets/<path:filename>")
+def frontend_assets(filename):
+    return send_from_directory(DIST / "assets", filename)
 
 
 @app.get("/health")

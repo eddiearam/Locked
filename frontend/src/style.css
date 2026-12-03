@@ -84,6 +84,13 @@ input {
   border-radius: 12px;
   font: inherit;
   font-size: 1.05rem;
+  appearance: textfield;
+}
+
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 input:focus {

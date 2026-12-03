@@ -26,6 +26,8 @@ If that reference stays as literal text, the app service is in a different proje
 
 ## Run locally
 
+Terminal 1 — backend:
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -33,9 +35,17 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Then open http://127.0.0.1:5000
+Flask listens on http://127.0.0.1:8080.
 
-If the table is empty, load the CSV first:
+Terminal 2 — frontend:
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+Then open http://127.0.0.1:5173. The Vite dev server proxies `/api` to Flask.
+
+If the database is empty, load the CSV first:
 
 ```bash
 python3 load_screentime.py
@@ -43,9 +53,9 @@ python3 load_screentime.py
 
 Checks:
 
-- http://127.0.0.1:5000/health → `{"status":"ok"}`
-- http://127.0.0.1:5000/api/sample → three `app_user` rows
-- The page shows those three rows
+- http://127.0.0.1:8080/health → `{"status":"ok"}`
+- http://127.0.0.1:8080/api/sample → three `app_user` rows
+- http://127.0.0.1:5173 shows the habit form; classifying a habit calls `/api/classify`
 
 ## Deploy (Railway)
 

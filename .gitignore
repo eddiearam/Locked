@@ -25,6 +25,8 @@ ehthumbs.db
 # ====================================================================
 # Common Build & Output Directories
 # ====================================================================
+node_modules/
+frontend/dist/
 dist/
 build/
 out/
