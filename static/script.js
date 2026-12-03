@@ -8,7 +8,11 @@ const table = document.getElementById("sample");
 async function loadSample() {
   try {
     const response = await fetch("/api/sample");
-    const data = await response.json();
+    if (response.status === 404) {
+      statusEl.textContent = "The /api/sample route is not set up on the backend yet.";
+      return;
+    }
+    const data = await response.json().catch(() => ({}));
     const rows = Array.isArray(data) ? data : data.rows;
 
     if (!response.ok || !Array.isArray(rows)) {
