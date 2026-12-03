@@ -1,48 +1,59 @@
-// Fetch a 3-row sample from the backend and show it in a table.
-// Expects GET /api/sample to return a list of row objects
-// (or { "rows": [...] }), e.g. [{ "user_id": 1, "age_years": 40 }, ...].
+const form = document.getElementById("habit-form");
+const errorEl = document.getElementById("error");
+const resultEl = document.getElementById("result");
+const nameEl = document.getElementById("segment-name");
+const summaryEl = document.getElementById("segment-summary");
+const actionEl = document.getElementById("segment-action");
+const listEl = document.getElementById("segment-list");
 
-const statusEl = document.getElementById("status");
-const table = document.getElementById("sample");
-
-async function loadSample() {
-  try {
-    const response = await fetch("/api/sample");
-    if (response.status === 404) {
-      statusEl.textContent = "The /api/sample route is not set up on the backend yet.";
-      return;
-    }
-    const data = await response.json().catch(() => ({}));
-    const rows = Array.isArray(data) ? data : data.rows;
-
-    if (!response.ok || !Array.isArray(rows)) {
-      statusEl.textContent = data.error || "Could not load sample rows.";
-      return;
-    }
-    if (rows.length === 0) {
-      statusEl.textContent = "No rows found.";
-      return;
-    }
-
-    const columns = Object.keys(rows[0]);
-    const headRow = table.tHead.insertRow();
-    for (const col of columns) {
-      const th = document.createElement("th");
-      th.textContent = col;
-      headRow.appendChild(th);
-    }
-    for (const row of rows.slice(0, 3)) {
-      const tr = table.tBodies[0].insertRow();
-      for (const col of columns) {
-        tr.insertCell().textContent = row[col] ?? "";
-      }
-    }
-
-    statusEl.hidden = true;
-    table.hidden = false;
-  } catch (error) {
-    statusEl.textContent = "Could not reach the server.";
-  }
+function showError(message) {
+  errorEl.textContent = message;
+  errorEl.hidden = false;
+  resultEl.hidden = true;
 }
 
-loadSample();
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  errorEl.hidden = true;
+
+  const body = {
+    app_usage_minutes: Number(document.getElementById("app_usage_minutes").value),
+    screen_on_hours: Number(document.getElementById("screen_on_hours").value),
+    apps_installed: Number(document.getElementById("apps_installed").value),
+  };
+
+  try {
+    const response = await fetch("/api/classify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      showError(data.error || "Could not classify that habit.");
+      return;
+    }
+
+    nameEl.textContent = data.segment;
+    nameEl.dataset.tier = data.tier;
+    summaryEl.textContent = data.summary;
+    actionEl.textContent = data.action;
+    listEl.replaceChildren();
+
+    for (const segment of data.segments) {
+      const card = document.createElement("article");
+      card.className = segment.selected ? "segment selected" : "segment";
+      card.dataset.tier = segment.tier;
+      const title = document.createElement("h3");
+      title.textContent = segment.name;
+      const detail = document.createElement("p");
+      detail.textContent = segment.selected ? "This match" : segment.summary;
+      card.append(title, detail);
+      listEl.append(card);
+    }
+
+    resultEl.hidden = false;
+  } catch (error) {
+    showError("Could not reach the server.");
+  }
+});
