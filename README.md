@@ -1,30 +1,10 @@
-# Locked — deployment skeleton
+# Locked
 
-This is a class deployment exercise, not the full Locked product.
+The page reads three rows from the Postgres database and shows them in a table.
 
-It demonstrates one path:
+**browser → Flask → PostgreSQL → JSON → table**
 
-**user input → frontend → Flask → PostgreSQL → JSON → frontend result**
-
-Open the page, enter a user ID, screen-on hours, and a target (default 4 hours), then click **Check Goal**.
-
-- If screen-on time is at or under the target, the page shows **✅ Goal completed**.
-- Otherwise it shows **❌ Goal not completed**.
-- The backend also inserts a row into `screen_time_observations` and confirms that save on the page.
-
-## How frontend, backend, and database connect
-
-- The browser loads `GET /` (HTML/CSS/JS) from Flask.
-- JavaScript posts JSON to `POST /api/check-goal` on the same origin. It never sees `DATABASE_URL`.
-- Flask reads `DATABASE_URL` from the environment, creates `users` / `screen_time_observations` if needed (`schema.sql`), then writes an observation.
-- Flask returns JSON; the page displays the result.
-
-Placeholder values used only because the form does not collect every column:
-
-- new users: `operating_system = Android`, `age = 25`
-- `app_usage_time_min` = screen-on hours × 60
-- `number_of_apps_installed` = 20
-- `user_behavior_class` = a temporary 1–5 band from screen-on time
+Open the page. It requests `GET /api/sample`. Flask reads `DATABASE_URL` and returns `user_id`, `os_id`, and `age_years` for the first three rows in `app_user`. The page never sees `DATABASE_URL`.
 
 ## Environment
 
@@ -34,7 +14,15 @@ Required:
 DATABASE_URL
 ```
 
-Put the public Railway URL in a local `.env` file. Never commit `.env`. Never paste the URL into frontend JavaScript.
+Locally, put Railway’s public URL (`*.proxy.rlwy.net`) in `.env`. Never commit `.env`. Never paste the URL into frontend JavaScript or into the Dockerfile.
+
+On Railway, set the same variable name to the private address. In the app service (same project as Postgres):
+
+```
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+```
+
+If that reference stays as literal text, the app service is in a different project than Postgres.
 
 ## Run locally
 
@@ -47,32 +35,29 @@ python app.py
 
 Then open http://127.0.0.1:5000
 
+If the table is empty, load the CSV first:
+
+```bash
+python3 load_screentime.py
+```
+
 Checks:
 
 - http://127.0.0.1:5000/health → `{"status":"ok"}`
-- Check Goal with hours below the target (completed)
-- Check Goal with hours above the target (not completed)
+- http://127.0.0.1:5000/api/sample → three `app_user` rows
+- The page shows those three rows
 
 ## Deploy (Railway)
 
-Start command:
+`Dockerfile` installs `requirements.txt` and starts:
 
 ```
-gunicorn app:app --bind 0.0.0.0:$PORT
+gunicorn app:app --bind 0.0.0.0:${PORT:-5000}
 ```
 
-(`Procfile` already uses this. `gunicorn app:app` also works if Railway injects the bind/port.)
+That listens on `0.0.0.0` and Railway’s `PORT`.
 
-Set a service variable:
-
-```
-DATABASE_URL=${{Postgres.DATABASE_URL}}
-```
-
-Use the private URL on Railway (app and Postgres in the same project). Do not put `DATABASE_PUBLIC_URL` in GitHub.
-
-Deployment URL (fill in after Railway generates a domain):
-
-```
-https://YOUR-APP.up.railway.app
-```
+1. Confirm `git status` does not list `.env`.
+2. In the existing Postgres project, add this repo as a service so Railway builds the Dockerfile. Do not create a separate project.
+3. On that service, set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}`.
+4. Generate a domain under Settings → Networking.
