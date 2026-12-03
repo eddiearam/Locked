@@ -1,45 +1,71 @@
-const form = document.getElementById("goal-form");
+// Locked frontend: send the three usage inputs to the backend model, show its segment + action.
+// Backend contract:
+//   POST /api/predict
+//   body: { app_usage_time, screen_on_time, number_of_apps_installed }
+//   200:  { success: true, cluster, segment, tier, action }
+//   4xx/5xx: { success: false, error }
+
+const form = document.getElementById("predict-form");
+const button = document.getElementById("submit-btn");
 const resultEl = document.getElementById("result");
-const dbNoteEl = document.getElementById("db-note");
+const tierEl = document.getElementById("result-tier");
+const segmentEl = document.getElementById("result-segment");
+const actionEl = document.getElementById("result-action");
+const errorEl = document.getElementById("error");
+
+const FIELDS = ["app_usage_time", "screen_on_time", "number_of_apps_installed"];
+
+function showError(message) {
+  resultEl.hidden = true;
+  errorEl.textContent = message;
+  errorEl.hidden = false;
+}
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  resultEl.hidden = true;
-  dbNoteEl.hidden = true;
+  errorEl.hidden = true;
 
-  const body = {
-    user_id: Number(document.getElementById("user_id").value),
-    screen_on_time_hours: Number(document.getElementById("screen_on_time_hours").value),
-    target_hours: Number(document.getElementById("target_hours").value),
-  };
+  const body = {};
+  for (const id of FIELDS) {
+    const raw = document.getElementById(id).value.trim();
+    const value = Number(raw);
+    if (raw === "" || !Number.isFinite(value) || value < 0) {
+      showError("Please fill in all three fields with numbers 0 or greater.");
+      return;
+    }
+    body[id] = value;
+  }
+
+  button.disabled = true;
+  button.textContent = "Checking…";
 
   try {
-    const response = await fetch("/api/check-goal", {
+    const response = await fetch("/api/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
-    if (!response.ok || !data.success) {
-      resultEl.textContent = data.error || "Request failed";
-      resultEl.className = "result fail";
-      resultEl.hidden = false;
+    if (!response.ok || data.success === false) {
+      showError(data.error || "Something went wrong. Please try again.");
       return;
     }
 
-    const completed = Boolean(data.goal_completed);
-    resultEl.textContent = completed ? "✅ Goal completed" : "❌ Goal not completed";
-    resultEl.className = completed ? "result ok" : "result fail";
-    resultEl.hidden = false;
+    const tier = String(data.tier || "").toLowerCase();
+    tierEl.textContent = tier ? `${tier} intervention` : `Cluster ${data.cluster}`;
+    tierEl.className = `pill ${tier}`;
+    segmentEl.textContent = data.segment;
+    actionEl.textContent = data.action;
 
-    dbNoteEl.textContent = data.observation_saved
-      ? `Observation saved to the database (id ${data.observation_id}).`
-      : "Observation was not saved.";
-    dbNoteEl.hidden = false;
-  } catch (error) {
-    resultEl.textContent = "Could not reach the server.";
-    resultEl.className = "result fail";
+    // Replay the reveal animation each time.
+    resultEl.hidden = true;
+    void resultEl.offsetWidth;
     resultEl.hidden = false;
+  } catch (error) {
+    showError("Could not reach the server.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Get Recommendation";
   }
 });
