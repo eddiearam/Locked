@@ -1,32 +1,49 @@
 # Locked
 
-The page reads three rows from the Postgres database and shows them in a table.
+Put money on your screen time. Locked suggests a daily screen-time limit and a stake that fit how you use your phone. Stay under the limit every day and you get your stake back, plus a share of what quitters forfeit. Go over on any day and your stake goes to the finishers.
 
-**browser → Flask → PostgreSQL → JSON → table**
+This is the V2 demo: no real money moves, and daily screen time is entered with a slider. In the iOS app it comes from Apple's Screen Time frameworks.
 
-Open the page. It requests `GET /api/sample`. Flask reads `DATABASE_URL` and returns `user_id`, `os_id`, and `age_years` for the first three rows in `app_user`. The page never sees `DATABASE_URL`.
+## What a tester can do
+
+1. **Check your habits.** Three numbers (screen time, app minutes, apps installed) go to model v2 at `POST /api/classify`. It sorts you into Light, Moderate or Heavy, shows how confident it is, and flags numbers that don't make sense instead of silently mis-sorting them.
+2. **Set up a mission.** Locked suggests a limit and stake for your group. Change the limit (15-minute steps), stake ($5, $10, $20, $50) and length (7 or 14 days). You see this week's pool and a likely bonus before you commit. Cuts above 40% get a warning, because the model shows they mostly fail.
+3. **Live the mission.** The Today ring fills as you drag today's screen time and turns red past your limit. Logging an over-limit day asks for confirmation, because it ends the mission.
+4. **Settle.** Finish and see your payout: stake returned plus your pool share, with every step of the split shown. Fail and see where your stake went.
+5. **History.** Every mission, bonuses earned and stakes forfeited. "Reset demo for the next tester" clears your data.
+
+## Money rules (`locked_core.py`)
+
+- Locked keeps 15% of forfeited stakes. Returned stakes are never charged.
+- The rest is split between finishers in proportion to what each staked.
+- If nobody forfeits there is no bonus; everyone just gets their stake back.
+- Everyone who joins in the same week shares one pool of 40. The 39 other people are simulated: real phone profiles from the dataset, with stakes and outcomes drawn from success rates anchored to stickK's 125,000 commitment contracts.
+
+## Model v2 (`model_v2.py`, `model/fit_v2.py`)
+
+Same k-means segments as v1 (same features, 70/30 split, `random_state=42`, k=3, identical centres), so every user lands in the same group v1 would put them in. v2 adds:
+
+- **Confidence** for each group, from a shared-spread Gaussian around each centre.
+- **Input checks** learned from the 490 training users: app minutes above 1.5x screen-on minutes (the training maximum is 1.30x), and profiles further from every centre than 99% of training users.
+- **A gentler plan when unsure:** below 60% confidence, Locked recommends the gentler of the two likely groups.
+
+Refit and regenerate the evaluation numbers with `python model/fit_v2.py`.
+
+## Data
+
+Postgres on Railway. The app creates its own tables on first use (`locked_user`, `mission`, `mission_day`) and never touches the V1 dataset tables loaded by `load_screentime.py`.
 
 ## Environment
-
-Required:
 
 ```
 DATABASE_URL
 ```
 
-Locally, put Railway’s public URL (`*.proxy.rlwy.net`) in `.env`. Never commit `.env`. Never paste the URL into frontend JavaScript or into the Dockerfile.
-
-On Railway, set the same variable name to the private address. In the app service (same project as Postgres):
-
-```
-DATABASE_URL=${{Postgres.DATABASE_URL}}
-```
-
-If that reference stays as literal text, the app service is in a different project than Postgres.
+Locally, put Railway's public URL (`*.proxy.rlwy.net`) in `.env`. Never commit `.env`. On Railway, the app service uses `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
 
 ## Run locally
 
-Terminal 1 — backend:
+Terminal 1, backend:
 
 ```bash
 python3 -m venv .venv
@@ -35,39 +52,16 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Flask listens on http://127.0.0.1:8080.
-
-Terminal 2 — frontend:
+Terminal 2, frontend:
 
 ```bash
 cd frontend && npm install && npm run dev
 ```
 
-Then open http://127.0.0.1:5173. The Vite dev server proxies `/api` to Flask.
+Open http://127.0.0.1:5173. Vite proxies `/api` to Flask on port 8080.
 
-If the database is empty, load the CSV first:
+Checks: `/health` returns `{"status":"ok","model":"v2"}`, and `/api/model` returns the v2 evaluation.
 
-```bash
-python3 load_screentime.py
-```
+## Deploy
 
-Checks:
-
-- http://127.0.0.1:8080/health → `{"status":"ok"}`
-- http://127.0.0.1:8080/api/sample → three `app_user` rows
-- http://127.0.0.1:5173 shows the habit form; classifying a habit calls `/api/classify`
-
-## Deploy (Railway)
-
-`Dockerfile` installs `requirements.txt` and starts:
-
-```
-gunicorn app:app --bind 0.0.0.0:${PORT:-5000}
-```
-
-That listens on `0.0.0.0` and Railway’s `PORT`.
-
-1. Confirm `git status` does not list `.env`.
-2. In the existing Postgres project, add this repo as a service so Railway builds the Dockerfile. Do not create a separate project.
-3. On that service, set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}`.
-4. Generate a domain under Settings → Networking.
+Every push to `main` deploys to Railway. The Dockerfile builds the React app with Node, then serves it from Flask with gunicorn.

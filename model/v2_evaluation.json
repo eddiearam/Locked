@@ -1,0 +1,48 @@
+{
+  "split": {
+    "train": 490,
+    "test": 210,
+    "random_state": 42
+  },
+  "fit": {
+    "wcss_baseline_k1": 560.36,
+    "wcss_k3": 83.64,
+    "reduction_pct": 85.07,
+    "same_assignments_as_v1": true
+  },
+  "counts_test": {
+    "light": 82,
+    "strong": 34,
+    "moderate": 94
+  },
+  "confidence": {
+    "median": 1.0,
+    "share_below_floor": 0.014,
+    "share_above_90": 0.971
+  },
+  "stability": {
+    "mean_agreement": 0.9924,
+    "flip_rate_conf_below_90": 0.2108,
+    "flip_rate_conf_90_plus": 0.0016
+  },
+  "cost": {
+    "baseline_uniform_strong": 210.0,
+    "v1": 97.4,
+    "v2": 97.1,
+    "v2_softened_users": 1
+  },
+  "stress_test": {
+    "users": 210,
+    "v1_wrong_segment": 144,
+    "v2_wrong_segment": 0,
+    "v2_flagged": 186,
+    "v1_wrong_stake_push": 86,
+    "v2_wrong_stake_push": 0
+  },
+  "false_flags_on_clean_test_users": 4,
+  "thresholds": {
+    "ratio_limit": 1.5,
+    "distance_limit_p99": 1.042,
+    "confidence_floor": 0.6
+  }
+}

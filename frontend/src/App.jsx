@@ -1,116 +1,199 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Habits from "./Habits.jsx";
+import Setup from "./Setup.jsx";
+import Today from "./Today.jsx";
+import History from "./History.jsx";
+import { api, forgetUser } from "./api.js";
 
-const SCREEN_ON_HOURS = Array.from({ length: 25 }, (_, hour) => hour);
+const HABITS_KEY = "locked-habits";
+const WELCOMED_KEY = "locked-welcomed";
+
+function load(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "null");
+  } catch {
+    return null;
+  }
+}
+function save(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // storage unavailable: the app still works for this session
+  }
+}
 
 export default function App() {
+  const [welcomed, setWelcomed] = useState(() => Boolean(load(WELCOMED_KEY)));
+  const [habits, setHabits] = useState(() => load(HABITS_KEY));
+  const [mission, setMission] = useState(undefined);
+  const [tab, setTab] = useState("today");
+  const [setupFor, setSetupFor] = useState(null);
   const [error, setError] = useState("");
-  const [result, setResult] = useState(null);
 
-  async function onSubmit(event) {
-    event.preventDefault();
-    setError("");
-
-    const form = event.currentTarget;
-    const body = {
-      app_usage_minutes: Number(form.app_usage_minutes.value),
-      screen_on_hours: Number(form.screen_on_hours.value),
-      apps_installed: Number(form.apps_installed.value),
-    };
-
-    try {
-      const response = await fetch("/api/classify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+  useEffect(() => {
+    api("/api/missions/current")
+      .then((m) => {
+        setMission(m);
+        if (!m) setTab("habits");
+      })
+      .catch((e) => {
+        setMission(null);
+        setError(e.message);
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setResult(null);
-        setError(data.error || "Could not classify that habit.");
-        return;
-      }
+  }, []);
 
-      setResult(data);
-    } catch {
-      setResult(null);
-      setError("Could not reach the server.");
-    }
+  function saveHabits(h) {
+    setHabits(h);
+    save(HABITS_KEY, h);
   }
 
+  function startMission() {
+    setSetupFor(null);
+    if (habits?.accepted && habits.result?.suggestion) {
+      setSetupFor(habits.result);
+    }
+    setTab("habits");
+  }
+
+  async function resetDemo() {
+    try {
+      await api("/api/demo", { method: "DELETE" });
+    } catch {
+      // still clear locally so the next tester starts fresh
+    }
+    forgetUser();
+    try {
+      localStorage.removeItem(HABITS_KEY);
+      localStorage.removeItem(WELCOMED_KEY);
+    } catch {
+      // storage unavailable
+    }
+    window.location.reload();
+  }
+
+  if (!welcomed) {
+    return (
+      <Welcome
+        onStart={() => {
+          setWelcomed(true);
+          save(WELCOMED_KEY, true);
+        }}
+      />
+    );
+  }
+
+  const active = mission?.status === "active";
+
   return (
-    <main className="shell">
-      <p className="eyebrow">Locked</p>
-      <h1>Where does this habit land?</h1>
+    <div className="app">
+      <div className="topbar">
+        <img src="/logo-64.png" alt="" width="28" height="28" />
+        <span className="wordmark">Locked</span>
+      </div>
 
-      <form id="habit-form" className="card" onSubmit={onSubmit}>
-        <label>
-          App usage
-          <span>minutes per day</span>
-          <input
-            id="app_usage_minutes"
-            name="app_usage_minutes"
-            type="number"
-            min="0"
-            max="1440"
-            step="1"
-            required
-          />
-        </label>
-        <label>
-          Screen-on time
-          <span>hours per day</span>
-          <select id="screen_on_hours" name="screen_on_hours" defaultValue="4" required>
-            {SCREEN_ON_HOURS.map((hour) => (
-              <option key={hour} value={hour}>
-                {hour} {hour === 1 ? "hour" : "hours"}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Apps installed
-          <span>count on the phone</span>
-          <input
-            id="apps_installed"
-            name="apps_installed"
-            type="number"
-            min="0"
-            max="500"
-            step="1"
-            required
-          />
-        </label>
-        <button type="submit">Classify habit</button>
-      </form>
+      <main>
+        {error && <p className="error banner" role="alert">{error}</p>}
+        {mission === undefined ? (
+          <p className="muted loading">Loading…</p>
+        ) : tab === "today" ? (
+          <Today mission={mission} onUpdated={setMission} onStart={startMission} />
+        ) : tab === "habits" ? (
+          setupFor ? (
+            <Setup
+              result={setupFor}
+              onBack={() => setSetupFor(null)}
+              onCreated={(m) => {
+                setMission(m);
+                setSetupFor(null);
+                setTab("today");
+              }}
+            />
+          ) : (
+            <Habits saved={habits} onSaved={saveHabits} onSetUp={setSetupFor} hasActive={active} />
+          )
+        ) : (
+          <History onReset={resetDemo} />
+        )}
+      </main>
 
-      <p id="error" className="error" hidden={!error}>
-        {error}
+      <nav className="tabbar" aria-label="Main">
+        {[
+          ["today", "Today", TodayIcon],
+          ["habits", "Habits", HabitsIcon],
+          ["history", "History", HistoryIcon],
+        ].map(([key, label, Icon]) => (
+          <button
+            key={key}
+            type="button"
+            className={tab === key ? "tab on" : "tab"}
+            aria-current={tab === key ? "page" : undefined}
+            onClick={() => {
+              setTab(key);
+              if (key !== "habits") setSetupFor(null);
+            }}
+          >
+            <Icon />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function Welcome({ onStart }) {
+  return (
+    <div className="welcome">
+      <img className="welcome-logo" src="/logo-192.png" alt="Locked" width="112" height="112" />
+      <h1>Put money on your screen time.</h1>
+      <p className="lede">
+        Blockers are easy to tap past. Locked gives your daily limit something real at stake.
       </p>
+      <ol className="steps">
+        <li>
+          <strong>Check your habits.</strong>
+          <span>Three numbers from Screen Time tell us what kind of user you are.</span>
+        </li>
+        <li>
+          <strong>Stake on a daily limit.</strong>
+          <span>We suggest a limit and stake that fit you. You choose.</span>
+        </li>
+        <li>
+          <strong>Stay under, every day.</strong>
+          <span>Finish and get your stake back, plus a share of what quitters forfeit.</span>
+        </li>
+      </ol>
+      <button className="btn primary block" type="button" onClick={onStart}>
+        Get started
+      </button>
+      <p className="fineprint center">Demo version. No real money moves.</p>
+    </div>
+  );
+}
 
-      <section id="result" className="result" hidden={!result} aria-live="polite">
-        <p className="result-kicker">Assigned segment</p>
-        <h2 id="segment-name" data-tier={result?.tier || ""}>
-          {result?.segment}
-        </h2>
-        <p id="segment-summary" className="summary">
-          {result?.summary}
-        </p>
-        <p id="segment-action" className="action">
-          {result?.action}
-        </p>
-        <div id="segment-list" className="segments">
-          {result?.segments?.map((segment) => (
-            <article
-              key={segment.cluster}
-              className={segment.selected ? "segment selected" : "segment"}
-              data-tier={segment.tier}
-            >
-              <h3>{segment.name}</h3>
-              <p>{segment.selected ? "This match" : segment.summary}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-    </main>
+function TodayIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+function HabitsIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="12" width="4" height="8" rx="1.5" fill="currentColor" />
+      <rect x="10" y="7" width="4" height="13" rx="1.5" fill="currentColor" />
+      <rect x="16" y="4" width="4" height="16" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+function HistoryIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }

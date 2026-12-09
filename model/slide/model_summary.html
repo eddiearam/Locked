@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Locked model v1 vs v2</title>
+<style>
+  @font-face {
+    font-family: "Inter";
+    src: url("../../frontend/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+    font-weight: 100 900;
+  }
+  @page { size: 1600px 900px; margin: 0; }
+  :root {
+    --bg: #f3f4fa; --surface: #fff; --ink: #1e1b3a; --muted: #6b6e85; --hair: #e6e7f2;
+    --indigo: #4f46e5; --sky: #60a5fa; --violet: #7c3aed; --green: #16a34a; --red: #e5484d;
+    --grad: linear-gradient(135deg, var(--sky), var(--indigo) 55%, var(--violet));
+    --raised: 10px 10px 28px rgba(79,70,229,.09), -8px -8px 22px rgba(255,255,255,.95);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1600px; height: 900px; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font-family: "Inter", sans-serif;
+    padding: 48px 64px 40px;
+    display: grid; grid-template-rows: auto 1fr auto; gap: 30px;
+  }
+  header { display: flex; align-items: center; gap: 20px; }
+  header img { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 10px 24px rgba(79,70,229,.22); }
+  h1 { font-size: 44px; font-weight: 700; letter-spacing: -.025em; margin: 0; line-height: 1.05; }
+  header p { margin: 6px 0 0; font-size: 19px; color: var(--muted); }
+
+  .grid > .col:first-child > .card { flex: 1; }
+  .grid { display: grid; grid-template-columns: 1.28fr 1fr; gap: 26px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+  .card { background: var(--surface); border-radius: 26px; box-shadow: var(--raised); padding: 26px 30px; }
+  h2 { font-size: 21px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 15.5px; margin: 0 0 14px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 17px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 14.5px; padding: 0 0 10px; }
+  th.n, td.n { text-align: right; width: 150px; }
+  td { padding: 17px 0; border-top: 1px solid var(--hair); vertical-align: top; }
+  td.n { font-weight: 650; font-variant-numeric: tabular-nums; }
+  td small { display: block; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+  .same { color: var(--muted); font-weight: 500; }
+  .good { color: var(--green); }
+  .bad { color: var(--red); }
+
+  .hero { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: center; }
+  .hero .big { font-size: 70px; font-weight: 750; letter-spacing: -.03em; line-height: .95; }
+  .hero .big { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .hero .big .to { color: var(--muted); font-weight: 500; font-size: 30px; margin: 0 12px; vertical-align: middle; }
+  .hero p { margin: 0; font-size: 17px; line-height: 1.45; }
+
+  ul { margin: 0; padding-left: 20px; font-size: 16.5px; line-height: 1.45; }
+  li + li { margin-top: 8px; }
+  li strong { font-weight: 650; }
+
+  footer { display: flex; justify-content: space-between; color: var(--muted); font-size: 13.5px; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="../../frontend/public/logo-192.png" alt="" />
+    <div>
+      <h1>Model v2: same groups, safer recommendations</h1>
+      <p>Evaluated against v1 on the same 210 held-out users, with the same one-group baseline.</p>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <div class="card">
+        <h2>v1 vs v2</h2>
+        <p class="sub">Held-out users, never seen in training or in choosing k.</p>
+        <table>
+          <tr><th></th><th class="n">v1</th><th class="n">v2</th></tr>
+          <tr>
+            <td>Scatter vs one-group baseline (WCSS 560.36)<small>Same k-means fit, so the fit numbers don't change</small></td>
+            <td class="n">83.64</td><td class="n same">83.64</td>
+          </tr>
+          <tr>
+            <td>Users sorted into the same group<small>v2 keeps v1's centres and nearest-centre rule</small></td>
+            <td class="n">210</td><td class="n same">210</td>
+          </tr>
+          <tr>
+            <td>Confidence shown to the user<small>Under 90% confident: 21% of these users change group across 200 retrains, vs 0.2% above it</small></td>
+            <td class="n">none</td><td class="n good">97% at 90%+</td>
+          </tr>
+          <tr>
+            <td>Mistyped inputs put in the wrong group<small>Stress test: each of the 210 users given one realistic typo</small></td>
+            <td class="n bad">144</td><td class="n good">0</td>
+          </tr>
+          <tr>
+            <td>Genuine users asked to double-check<small>The price of the checks: they confirm, then carry on</small></td>
+            <td class="n">0</td><td class="n">4 (1.9%)</td>
+          </tr>
+          <tr>
+            <td>Assumed intervention cost, 210 users<small>Uniform strong baseline $210.00; light $0.20, moderate $0.50, strong $1.00</small></td>
+            <td class="n">$97.40</td><td class="n">$97.10</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card hero">
+        <div class="big"><span class="bad">86</span><span class="to">to</span><span class="good">0</span></div>
+        <p>People told to stake money because of a typo. In the stress test, v1 pushed 86 non-heavy users towards a financial stake. v2 caught every one.</p>
+      </div>
+
+      <div class="card">
+        <h2>What changed</h2>
+        <ul>
+          <li><strong>Better validation, same algorithm.</strong> Identical k-means, so nothing users saw in v1 moves.</li>
+          <li><strong>Confidence per group</strong> from a shared-spread Gaussian around each centre. Under 60%, Locked suggests the gentler plan.</li>
+          <li><strong>Input checks learned from training users:</strong> app minutes above 1.5x screen time (max seen: 1.30x), or a profile further out than 99% of users.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Retraining</h2>
+        <ul>
+          <li><strong>Monthly during the pilot</strong>, on real users' Screen Time baselines instead of the public dataset.</li>
+          <li><strong>Quarterly after that</strong>, unless a check trips first: flagged sign-ups above 5%, the group mix moving more than 10 points, or retrain agreement below 95%.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Locked: Eddie Aram, Roxane Framroze, Hyeyun Kwon, Zainab Aamer</span>
+    <span>github.com/eddiearam/Locked, model/fit_v2.py</span>
+  </footer>
+</body>
+</html>
