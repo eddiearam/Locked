@@ -208,7 +208,13 @@ def pool_preview():
         return error("Stakes are $5, $10, $20 or $50.")
     if stake not in core.STAKES:
         return error("Stakes are $5, $10, $20 or $50.")
-    return jsonify(core.pool_summary(week_seed(), stake))
+    try:
+        hours_cut = float(request.args.get("hours_cut", 1))
+    except ValueError:
+        return error("Hours cut must be a number.")
+    if not (0 < hours_cut <= 24):
+        return error("Hours cut must be between 0 and 24.")
+    return jsonify(core.pool_summary(week_seed(), stake, hours_cut))
 
 
 def mission_json(cur, row):
@@ -220,6 +226,10 @@ def mission_json(cur, row):
         {"day": d["day_no"], "screen_hours": float(d["screen_hours"]), "passed": d["passed"]}
         for d in cur.fetchall()
     ]
+    baseline = float(row["baseline_hours"])
+    planned_cut = baseline - float(row["limit_hours"])
+    # hours cut so far: usual screen time minus average logged screen time
+    hours_cut = (baseline - sum(d["screen_hours"] for d in days) / len(days)) if days else planned_cut
     m = {
         "id": row["mission_id"],
         "created_at": row["created_at"].isoformat(),
@@ -232,10 +242,12 @@ def mission_json(cur, row):
         "days": days,
         "days_logged": len(days),
         "streak": sum(1 for d in days if d["passed"]) if all(d["passed"] for d in days) else 0,
-        "pool": core.pool_summary(row["pool_seed"], row["stake_cents"]),
+        "planned_hours_cut": round(planned_cut, 2),
+        "hours_cut": round(hours_cut, 2),
+        "pool": core.pool_summary(row["pool_seed"], row["stake_cents"], max(hours_cut, planned_cut)),
     }
     if row["status"] != "active":
-        m["settlement"] = core.settle(row["pool_seed"], row["stake_cents"], row["status"] == "won")
+        m["settlement"] = core.settle(row["pool_seed"], row["stake_cents"], row["status"] == "won", hours_cut)
     return m
 
 
@@ -327,7 +339,9 @@ def log_day(mission_id):
         elif day_no >= row["duration_days"]:
             status = "won"
         if status != "active":
-            s = core.settle(row["pool_seed"], row["stake_cents"], status == "won")
+            cur.execute("SELECT AVG(screen_hours) AS avg FROM mission_day WHERE mission_id=%s", (mission_id,))
+            hours_cut = float(row["baseline_hours"]) - float(cur.fetchone()["avg"])
+            s = core.settle(row["pool_seed"], row["stake_cents"], status == "won", hours_cut)
             cur.execute(
                 """UPDATE mission SET status=%s, settled_at=now(), bonus_cents=%s, payout_cents=%s,
                    fee_cents=%s, forfeited_cents=%s, finishers=%s, forfeiters=%s, your_share=%s

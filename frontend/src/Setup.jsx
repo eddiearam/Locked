@@ -16,13 +16,13 @@ export default function Setup({ result, onCreated, onBack }) {
 
   useEffect(() => {
     let live = true;
-    api(`/api/pool?stake_cents=${stake}`)
+    api(`/api/pool?stake_cents=${stake}&hours_cut=${(baseline - limit).toFixed(2)}`)
       .then((p) => live && setPool(p))
       .catch(() => live && setPool(null));
     return () => {
       live = false;
     };
-  }, [stake]);
+  }, [stake, limit, baseline]);
 
   const cut = 1 - limit / baseline;
   const step = (delta) => setLimit((l) => Math.min(baseline - 0.25, Math.max(0.5, l + delta)));
@@ -136,7 +136,9 @@ export default function Setup({ result, onCreated, onBack }) {
             </div>
             <p className="note">
               Finish and you get your {dollars(stake)} back, plus a share of what others forfeit.
-              The bonus depends on how many people quit, so it isn't guaranteed.
+              Your share grows with your stake and with every hour you cut, so cutting{" "}
+              {hm(baseline - limit)} a day earns more than cutting less. It depends on how many
+              people quit, so it isn't guaranteed.
             </p>
           </>
         ) : (

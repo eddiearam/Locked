@@ -161,7 +161,7 @@ function Welcome({ onStart }) {
         </li>
         <li>
           <strong>Stay under, every day.</strong>
-          <span>Finish and get your stake back, plus a share of what quitters forfeit.</span>
+          <span>Finish and get your stake back, plus a share of what quitters forfeit. The more you cut, the bigger your share.</span>
         </li>
       </ol>
       <button className="btn primary block" type="button" onClick={onStart}>

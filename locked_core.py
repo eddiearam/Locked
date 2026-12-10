@@ -5,7 +5,9 @@ Rules (all amounts in cents):
   - Stay under the limit every day: you get your stake back plus a share of the pool.
   - Go over on any day: your stake is forfeited into the pool.
   - The pool is the forfeited stakes. Locked keeps a 15% fee on forfeits only, never on returned stakes.
-  - What's left is split between finishers in proportion to what each staked.
+  - What's left is split between finishers by weight = stake x hours cut per day.
+    Hours cut = your usual daily screen time minus your average logged screen time during
+    the mission. Stake more, or cut more, and your share of the pool grows proportionally.
   - If nobody forfeits, there is no bonus: everyone just gets their stake back.
 
 The other participants in a demo pool are simulated. Their phone profiles are real users from
@@ -68,26 +70,37 @@ def cut_warning(baseline_hours, limit_hours):
     return None
 
 
+def weight(stake_cents, hours_cut):
+    """Pool share weight: dollars staked x hours cut per day."""
+    return (stake_cents / 100) * max(hours_cut, 0.0)
+
+
 def cohort(seed):
-    """The 39 other participants: real profiles, simulated stakes and chances."""
+    """The 39 other participants: real profiles, simulated stakes, cuts and chances."""
     rng = random.Random(seed)
     people = []
     for _ in range(POOL_SIZE - 1):
         i = rng.randrange(len(PROFILES))
         tier = PROFILE_TIERS[i]
+        baseline = PROFILES[i][1]
         stake = rng.choices(STAKES, STAKE_WEIGHTS)[0]
         p = min(0.97, max(0.2, BASE_SUCCESS[tier] + STAKE_ADJ[stake]))
-        people.append({"tier": tier, "stake": stake, "p": p, "roll": rng.random()})
+        target_cut = rng.triangular(0.05, 0.45, 0.20)
+        beat_by = rng.uniform(0.0, 0.08)  # finishers usually come in a little under their limit
+        hours_cut = round(baseline * min(target_cut + beat_by, 0.9), 2)
+        people.append({"tier": tier, "stake": stake, "p": p, "roll": rng.random(),
+                       "hours_cut": hours_cut, "weight": weight(stake, hours_cut)})
     return people
 
 
-def pool_summary(seed, your_stake):
+def pool_summary(seed, your_stake, your_hours_cut):
+    """Pool preview. The estimate uses your planned cut, the least you'll cut if you finish."""
     people = cohort(seed)
     total = sum(x["stake"] for x in people) + your_stake
-    # expected bonus if you finish: expected forfeits after fee, shared by expected winners' stakes
+    you = weight(your_stake, your_hours_cut)
     exp_forfeit = sum(x["stake"] * (1 - x["p"]) for x in people)
-    exp_winning_stakes = sum(x["stake"] * x["p"] for x in people) + your_stake
-    est_bonus = int(exp_forfeit * (1 - FEE_RATE) * your_stake / exp_winning_stakes)
+    exp_winning_weight = sum(x["weight"] * x["p"] for x in people) + you
+    est_bonus = int(exp_forfeit * (1 - FEE_RATE) * you / exp_winning_weight) if exp_winning_weight else 0
     return {
         "participants": POOL_SIZE,
         "total_staked_cents": total,
@@ -97,8 +110,8 @@ def pool_summary(seed, your_stake):
     }
 
 
-def settle(seed, your_stake, you_won):
-    """Split the pool. Others' outcomes come from their seeded rolls."""
+def settle(seed, your_stake, you_won, your_hours_cut=0.0):
+    """Split the pool by stake x hours cut. Others' outcomes come from their seeded rolls."""
     people = cohort(seed)
     others_won = [x for x in people if x["roll"] < x["p"]]
     others_lost = [x for x in people if x["roll"] >= x["p"]]
@@ -107,9 +120,11 @@ def settle(seed, your_stake, you_won):
     fee = int(round(forfeited * FEE_RATE))
     to_share = forfeited - fee
     winning_stakes = sum(x["stake"] for x in others_won) + (your_stake if you_won else 0)
+    you = weight(your_stake, your_hours_cut) if you_won else 0.0
+    winning_weight = sum(x["weight"] for x in others_won) + you
 
-    if you_won and winning_stakes > 0:
-        share = your_stake / winning_stakes
+    if you_won and winning_weight > 0:
+        share = you / winning_weight
         bonus = int(to_share * share)
     else:
         share = 0.0
@@ -123,6 +138,9 @@ def settle(seed, your_stake, you_won):
         "fee_cents": fee,
         "shared_cents": to_share,
         "winning_stakes_cents": winning_stakes,
+        "winning_weight": round(winning_weight, 2),
+        "your_weight": round(you, 2),
+        "your_hours_cut": round(your_hours_cut, 2) if you_won else 0,
         "your_share": round(share, 4),
         "bonus_cents": bonus,
         "returned_cents": your_stake if you_won else 0,

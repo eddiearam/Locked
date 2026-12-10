@@ -189,6 +189,10 @@ function Settled({ mission, onStart }) {
         {won && (
           <dl className="breakdown">
             <div>
+              <dt>Screen time cut</dt>
+              <dd className="figure">{hm(s.your_hours_cut)} a day</dd>
+            </div>
+            <div>
               <dt>Your stake, returned</dt>
               <dd className="figure">{exactDollars(s.returned_cents)}</dd>
             </div>
@@ -213,12 +217,15 @@ function Settled({ mission, onStart }) {
           </li>
           <li>
             The other <strong>{exactDollars(s.shared_cents)}</strong> was shared between the{" "}
-            {s.finishers} finishers, in proportion to what each staked.
+            {s.finishers} finishers by stake times hours cut, so bigger stakes and bigger cuts
+            earn more.
           </li>
           {won && (
             <li>
-              Your {dollars(mission.stake_cents)} was {(s.your_share * 100).toFixed(1)}% of the
-              finishers' stakes, so you got <strong>{exactDollars(s.bonus_cents)}</strong>.
+              You staked {dollars(mission.stake_cents)} and cut{" "}
+              <strong>{hm(s.your_hours_cut)} a day</strong> on average. That was{" "}
+              {(s.your_share * 100).toFixed(1)}% of the finishers' total, so you got{" "}
+              <strong>{exactDollars(s.bonus_cents)}</strong>.
             </li>
           )}
         </ol>

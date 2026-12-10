@@ -1,6 +1,6 @@
 # Locked
 
-Put money on your screen time. Locked suggests a daily screen-time limit and a stake that fit how you use your phone. Stay under the limit every day and you get your stake back, plus a share of what quitters forfeit. Go over on any day and your stake goes to the finishers.
+Put money on your screen time. Locked suggests a daily screen-time limit and a stake that fit how you use your phone. Stay under the limit every day and you get your stake back, plus a share of what quitters forfeit. The more you stake and the more hours you cut, the bigger your share. Go over on any day and your stake goes to the finishers.
 
 This is the V2 demo: no real money moves, and daily screen time is entered with a slider. In the iOS app it comes from Apple's Screen Time frameworks.
 
@@ -15,7 +15,7 @@ This is the V2 demo: no real money moves, and daily screen time is entered with 
 ## Money rules (`locked_core.py`)
 
 - Locked keeps 15% of forfeited stakes. Returned stakes are never charged.
-- The rest is split between finishers in proportion to what each staked.
+- The rest is split between finishers by **stake x hours cut per day** (usual screen time minus average logged screen time). Stake more, or cut more, and your share grows proportionally.
 - If nobody forfeits there is no bonus; everyone just gets their stake back.
 - Everyone who joins in the same week shares one pool of 40. The 39 other people are simulated: real phone profiles from the dataset, with stakes and outcomes drawn from success rates anchored to stickK's 125,000 commitment contracts.
 
