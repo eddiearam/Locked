@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Ring from "./Ring.jsx";
 import { api, dollars, exactDollars, hm } from "./api.js";
 
@@ -23,17 +23,145 @@ export default function Today({ mission, onUpdated, onStart }) {
     );
   }
   if (mission.status !== "active") return <Settled mission={mission} onStart={onStart} />;
-  return <Active mission={mission} onUpdated={onUpdated} />;
+  return <Live mission={mission} onUpdated={onUpdated} onStart={onStart} />;
 }
 
-function Active({ mission, onUpdated }) {
+function scenarioKey(missionId) {
+  return `locked-scenario-${missionId}`;
+}
+
+function storedChoice(missionId) {
+  try {
+    return localStorage.getItem(scenarioKey(missionId));
+  } catch {
+    return null;
+  }
+}
+
+function Live({ mission, onUpdated, onStart }) {
+  const [choice, setChoice] = useState(() => storedChoice(mission.id));
+  const [tracks, setTracks] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setChoice(storedChoice(mission.id));
+    setTracks(null);
+    let live = true;
+    api(`/api/missions/${mission.id}/scenarios`)
+      .then((data) => live && setTracks(data))
+      .catch((err) => live && setError(err.message));
+    return () => {
+      live = false;
+    };
+  }, [mission.id]);
+
+  function pick(name) {
+    try {
+      localStorage.setItem(scenarioKey(mission.id), name);
+    } catch {
+      // the choice still lasts for this session
+    }
+    setChoice(name);
+  }
+
+  if (!choice) {
+    return (
+      <Chooser
+        mission={mission}
+        tracks={tracks}
+        error={error}
+        onPick={pick}
+        onUpdated={onUpdated}
+        onStart={onStart}
+      />
+    );
+  }
+  if (!tracks) {
+    return <p className="muted loading">{error || "Loading today’s screen time…"}</p>;
+  }
+  return <Active mission={mission} dayReport={tracks[choice].days[mission.days_logged]} onUpdated={onUpdated} />;
+}
+
+function Chooser({ mission, tracks, error, onPick, onUpdated, onStart }) {
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState("");
+  const limit = mission.limit_hours;
+  const missDay = tracks?.failure.days.length;
+
+  async function changeGoal() {
+    setBusy(true);
+    setLocalError("");
+    try {
+      await api(`/api/missions/${mission.id}`, { method: "DELETE" });
+      try {
+        localStorage.removeItem(scenarioKey(mission.id));
+      } catch {
+        // nothing stored to clear
+      }
+      onUpdated(null);
+      onStart();
+    } catch (err) {
+      setLocalError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="screen">
+      <header className="screen-head">
+        <h1>Which week should we play?</h1>
+        <p className="lede">
+          Your goal is under {hm(limit)} for {mission.duration_days} days, with {dollars(mission.stake_cents)}{" "}
+          at stake. Pick a path. Then log each day and watch Locked react.
+        </p>
+      </header>
+
+      {(error || localError) && <p className="error" role="alert">{error || localError}</p>}
+      {!tracks && !error && <p className="muted loading">Building both paths…</p>}
+      {tracks && (
+        <>
+          <article className="card scenario">
+            <h2>Stay under</h2>
+            <p className="lede tight">
+              Screen Time comes in under {hm(limit)} every day. You log all {mission.duration_days} days,
+              the streak holds, and the mission pays out.
+            </p>
+            <button className="btn primary block" type="button" onClick={() => onPick("success")}>
+              Play the finished week
+            </button>
+          </article>
+          <article className="card scenario">
+            <h2>Miss a day</h2>
+            <p className="lede tight">
+              The first days stay under {hm(limit)}. Day {missDay} goes over, Locked asks you to confirm,
+              and the mission ends.
+            </p>
+            <button className="btn quiet block" type="button" onClick={() => onPick("failure")}>
+              Play the missed day
+            </button>
+          </article>
+        </>
+      )}
+
+      <button className="btn ghost block" type="button" onClick={changeGoal} disabled={busy}>
+        {busy ? "Clearing…" : "Set a different goal"}
+      </button>
+    </section>
+  );
+}
+
+function Active({ mission, dayReport, onUpdated }) {
   const limit = mission.limit_hours;
   const day = mission.days_logged + 1;
-  const [hours, setHours] = useState(Math.max(0, Math.round((limit - 0.75) * 4) / 4));
+  const hours = dayReport?.screen_hours ?? 0;
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const over = hours > limit;
+
+  useEffect(() => {
+    setConfirming(false);
+  }, [day]);
 
   async function log() {
     if (over && !confirming) {
@@ -60,30 +188,25 @@ function Active({ mission, onUpdated }) {
     <section className="screen">
       <header className="screen-head">
         <h1>Day {day} of {mission.duration_days}</h1>
-        <p className="lede">Stay under {hm(limit)} today to keep your {dollars(mission.stake_cents)}.</p>
+        <p className="lede">
+          {over
+            ? `Screen Time is over ${hm(limit)}. Your ${dollars(mission.stake_cents)} is on the line.`
+            : `Stay under ${hm(limit)} today to keep your ${dollars(mission.stake_cents)}.`}
+        </p>
       </header>
 
       <div className="card hero">
         <Ring used={hours} limit={limit} />
-        <label className="slider">
-          <span className="sr-only">Today's screen time</span>
-          <input
-            type="range"
-            min="0"
-            max={Math.max(12, Math.ceil(mission.baseline_hours + 2))}
-            step="0.25"
-            value={hours}
-            onChange={(e) => {
-              setHours(Number(e.target.value));
-              setConfirming(false);
-            }}
-          />
-        </label>
+        <p className={over ? "note warn-text" : "note"}>
+          {over
+            ? `${hm(hours)} today, ${hm(hours - limit)} over your limit.`
+            : `${hm(hours)} today, ${hm(limit - hours)} under your limit.`}
+        </p>
         <button
           className={over ? "btn danger block" : "btn primary block"}
           type="button"
           onClick={log}
-          disabled={busy}
+          disabled={busy || !dayReport}
         >
           {busy
             ? "Logging…"
@@ -98,7 +221,7 @@ function Active({ mission, onUpdated }) {
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <p className="fineprint center">
-          Demo: drag to set today's screen time. In the iPhone app, Screen Time reports it for you.
+          Demo: Screen Time for the path you chose. Logging the day is what you do in the app.
         </p>
       </div>
 

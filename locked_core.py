@@ -24,6 +24,13 @@ import model_v2
 FEE_RATE = 0.15
 POOL_SIZE = 40  # you plus 39 others
 STAKES = [500, 1000, 2000, 5000]
+STAKE_MIN = 100
+STAKE_MAX = 5000
+
+
+def valid_stake(cents):
+    """A demo stake is any whole dollar from $1 to $50."""
+    return isinstance(cents, int) and STAKE_MIN <= cents <= STAKE_MAX and cents % 100 == 0
 STAKE_WEIGHTS = [0.35, 0.35, 0.20, 0.10]
 BASE_SUCCESS = {"light": 0.88, "moderate": 0.77, "strong": 0.60}
 STAKE_ADJ = {500: -0.07, 1000: 0.0, 2000: 0.07, 5000: 0.10}
@@ -45,6 +52,48 @@ PROFILE_TIERS = [model_v2.classify(*p)["tier"] for p in PROFILES]
 
 def round_quarter(hours):
     return max(0.5, round(hours * 4) / 4)
+
+
+def _quarter(hours):
+    return max(0.0, round(float(hours) * 4) / 4)
+
+
+def demo_scenarios(baseline_hours, limit_hours, duration_days):
+    """Two tracked weeks for a goal the demo user already set.
+
+    Success stays under the limit every day. Failure stays under until the
+    middle day, then goes over, which is when a real mission would end.
+    Hours move a little day to day so the log is not a flat line.
+    """
+    limit = float(limit_hours)
+    baseline = float(baseline_hours)
+    duration = int(duration_days)
+    under = []
+    for i in range(duration):
+        logged = _quarter(limit - 0.25 * (1 + (i % 3)))
+        if logged > limit:
+            logged = _quarter(limit)
+        under.append(logged)
+
+    fail_on = max(2, (duration + 1) // 2)
+    over = min(24.0, _quarter(limit + 1))
+    if over <= limit:
+        over = min(24.0, _quarter(limit + 0.25))
+    missed = under[: fail_on - 1] + [over]
+
+    def track(hours, won):
+        days = [
+            {"day": n, "screen_hours": h, "passed": h <= limit}
+            for n, h in enumerate(hours, start=1)
+        ]
+        average = sum(hours) / len(hours)
+        return {
+            "status": "won" if won else "lost",
+            "days": days,
+            "hours_cut": round(baseline - average, 2),
+        }
+
+    return {"success": track(under, True), "failure": track(missed, False)}
 
 
 def suggest(tier, baseline_hours):

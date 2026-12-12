@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS mission (
     tier            VARCHAR(16) NOT NULL,
     baseline_hours  NUMERIC(4, 2) NOT NULL CHECK (baseline_hours > 0 AND baseline_hours <= 24),
     limit_hours     NUMERIC(4, 2) NOT NULL CHECK (limit_hours > 0 AND limit_hours <= 24),
-    stake_cents     INTEGER NOT NULL CHECK (stake_cents IN (500, 1000, 2000, 5000)),
+    stake_cents     INTEGER NOT NULL CHECK (stake_cents BETWEEN 100 AND 5000 AND stake_cents % 100 = 0),
     duration_days   SMALLINT NOT NULL CHECK (duration_days IN (7, 14)),
     pool_seed       INTEGER NOT NULL,
     status          VARCHAR(8) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'won', 'lost')),
@@ -69,6 +69,27 @@ CREATE TABLE IF NOT EXISTS mission_day (
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_mission_per_user
     ON mission (user_id) WHERE status = 'active';
+
+-- Existing databases still have the four-amount stake check. Replace it.
+DO $$
+DECLARE
+    cname text;
+BEGIN
+    SELECT con.conname INTO cname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = ANY (con.conkey)
+    WHERE nsp.nspname = current_schema()
+      AND rel.relname = 'mission'
+      AND att.attname = 'stake_cents'
+      AND con.contype = 'c';
+    IF cname IS NOT NULL THEN
+        EXECUTE format('ALTER TABLE mission DROP CONSTRAINT %I', cname);
+    END IF;
+    ALTER TABLE mission ADD CONSTRAINT mission_stake_range
+        CHECK (stake_cents BETWEEN 100 AND 5000 AND stake_cents % 100 = 0);
+END $$;
 """
 
 _schema_ready = False
@@ -205,9 +226,9 @@ def pool_preview():
     try:
         stake = int(request.args.get("stake_cents", 1000))
     except ValueError:
-        return error("Stakes are $5, $10, $20 or $50.")
-    if stake not in core.STAKES:
-        return error("Stakes are $5, $10, $20 or $50.")
+        return error("Choose a stake between $1 and $50.")
+    if not core.valid_stake(stake):
+        return error("Choose a whole-dollar stake between $1 and $50.")
     try:
         hours_cut = float(request.args.get("hours_cut", 1))
     except ValueError:
@@ -271,8 +292,8 @@ def create_mission():
         return error("Your usual screen time must be between 0 and 24 hours.")
     if not (0.25 <= limit < baseline):
         return error("Your limit has to be below your usual screen time.")
-    if stake not in core.STAKES:
-        return error("Stakes are $5, $10, $20 or $50.")
+    if not core.valid_stake(stake):
+        return error("Choose a whole-dollar stake between $1 and $50.")
     if duration not in (7, 14):
         return error("Missions last 7 or 14 days.")
 
@@ -301,6 +322,49 @@ def current_mission():
         )
         row = cur.fetchone()
         return jsonify(mission_json(cur, row) if row else None)
+
+
+@app.get("/api/missions/<int:mission_id>/scenarios")
+def mission_scenarios(mission_id):
+    """Demo tracks for this goal: a full success, and a failure on the middle day."""
+    uid = current_user()
+    if not uid:
+        return error("Missing demo user.", 401)
+    with db() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(
+            "SELECT * FROM mission WHERE mission_id=%s AND user_id=%s", (mission_id, uid)
+        )
+        row = cur.fetchone()
+    if not row:
+        return error("Mission not found.", 404)
+
+    tracks = core.demo_scenarios(row["baseline_hours"], row["limit_hours"], row["duration_days"])
+    out = {}
+    for name, track in tracks.items():
+        won = track["status"] == "won"
+        out[name] = {
+            **track,
+            "settlement": core.settle(
+                row["pool_seed"], row["stake_cents"], won, track["hours_cut"] if won else 0
+            ),
+        }
+    return jsonify(out)
+
+
+@app.delete("/api/missions/<int:mission_id>")
+def delete_mission(mission_id):
+    """Drop an active demo goal so the tester can set a different one."""
+    uid = current_user()
+    if not uid:
+        return error("Missing demo user.", 401)
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM mission WHERE mission_id=%s AND user_id=%s AND status='active' RETURNING mission_id",
+            (mission_id, uid),
+        )
+        if cur.fetchone() is None:
+            return error("Mission not found.", 404)
+    return jsonify({"deleted": True})
 
 
 @app.post("/api/missions/<int:mission_id>/days")
