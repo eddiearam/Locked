@@ -1,7 +1,19 @@
 import { useEffect, useState } from "react";
 import { api, dollars, exactDollars, hm, TIER_NAMES } from "./api.js";
 
-const STAKES = [500, 1000, 2000, 5000];
+const STAKE_MIN = 100;
+const STAKE_MAX = 5000;
+const STAKE_MARKS = [100, 1000, 2000, 3000, 4000, 5000];
+const SNAP_CENTS = 50;
+
+function stakeFromPointer(cents) {
+  const raw = Math.min(STAKE_MAX, Math.max(STAKE_MIN, Number(cents)));
+  const nearestMark = STAKE_MARKS.reduce((best, mark) =>
+    Math.abs(mark - raw) < Math.abs(best - raw) ? mark : best
+  );
+  if (Math.abs(nearestMark - raw) <= SNAP_CENTS) return nearestMark;
+  return Math.min(STAKE_MAX, Math.max(STAKE_MIN, Math.round(raw / 100) * 100));
+}
 
 // Step two: turn the model's suggestion into a mission the user commits money to.
 export default function Setup({ result, onCreated, onBack }) {
@@ -26,6 +38,7 @@ export default function Setup({ result, onCreated, onBack }) {
 
   const cut = 1 - limit / baseline;
   const step = (delta) => setLimit((l) => Math.min(baseline - 0.25, Math.max(0.5, l + delta)));
+  const stakeFill = ((stake - STAKE_MIN) / (STAKE_MAX - STAKE_MIN)) * 100;
 
   async function lockIn() {
     setError("");
@@ -85,18 +98,37 @@ export default function Setup({ result, onCreated, onBack }) {
 
       <div className="card">
         <h2 className="card-title">Stake</h2>
-        <div className="chips" role="radiogroup" aria-label="Stake">
-          {STAKES.map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={stake === v}
-              className={stake === v ? "chip on" : "chip"}
-              onClick={() => setStake(v)}
+        <div className="stake-readout">
+          <span className="figure big">{dollars(stake)}</span>
+          <span className="muted">held until the mission ends</span>
+        </div>
+        <label className="stake-slider">
+          <span className="sr-only">Stake</span>
+          <input
+            type="range"
+            min={STAKE_MIN}
+            max={STAKE_MAX}
+            step="50"
+            value={stake}
+            aria-valuemin={STAKE_MIN / 100}
+            aria-valuemax={STAKE_MAX / 100}
+            aria-valuenow={stake / 100}
+            aria-valuetext={dollars(stake)}
+            style={{
+              background: `linear-gradient(to right, #4f46e5 ${stakeFill}%, var(--bg) ${stakeFill}%)`,
+            }}
+            onChange={(event) => setStake(stakeFromPointer(event.target.value))}
+          />
+        </label>
+        <div className="stake-scale" aria-hidden="true">
+          {STAKE_MARKS.map((amount) => (
+            <span
+              key={amount}
+              className={amount === stake ? "mark on" : "mark"}
+              style={{ "--mark": (amount - STAKE_MIN) / (STAKE_MAX - STAKE_MIN) }}
             >
-              {dollars(v)}
-            </button>
+              {dollars(amount)}
+            </span>
           ))}
         </div>
         <h2 className="card-title spaced">Length</h2>

@@ -30,6 +30,15 @@ export default function App() {
   const [tab, setTab] = useState("today");
   const [setupFor, setSetupFor] = useState(null);
   const [error, setError] = useState("");
+  const [booting, setBooting] = useState(
+    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+
+  useEffect(() => {
+    if (!booting) return undefined;
+    const timer = setTimeout(() => setBooting(false), 2800);
+    return () => clearTimeout(timer);
+  }, [booting]);
 
   useEffect(() => {
     api("/api/missions/current")
@@ -74,12 +83,15 @@ export default function App() {
 
   if (!welcomed) {
     return (
-      <Welcome
-        onStart={() => {
-          setWelcomed(true);
-          save(WELCOMED_KEY, true);
-        }}
-      />
+      <>
+        {booting && <Boot />}
+        <Welcome
+          onStart={() => {
+            setWelcomed(true);
+            save(WELCOMED_KEY, true);
+          }}
+        />
+      </>
     );
   }
 
@@ -87,6 +99,7 @@ export default function App() {
 
   return (
     <div className="app">
+      {booting && <Boot />}
       <div className="topbar">
         <img src="/logo-64.png" alt="" width="28" height="28" />
         <span className="wordmark">Locked</span>
@@ -138,6 +151,38 @@ export default function App() {
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+function Boot() {
+  return (
+    <div className="boot" role="status" aria-live="polite" aria-label="Opening Locked">
+      <div className="boot-stage">
+        <svg className="boot-lock" viewBox="0 0 96 96" aria-hidden="true">
+          <defs>
+            <linearGradient id="boot-grad" x1="18" y1="12" x2="78" y2="88" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stopColor="#60a5fa" />
+              <stop offset="0.55" stopColor="#4f46e5" />
+              <stop offset="1" stopColor="#7c3aed" />
+            </linearGradient>
+          </defs>
+          <g className="boot-shackle">
+            <path
+              d="M34 44V32a14 14 0 0 1 28 0v12"
+              fill="none"
+              stroke="url(#boot-grad)"
+              strokeWidth="8"
+              strokeLinecap="round"
+            />
+          </g>
+          <rect className="boot-body" x="24" y="40" width="48" height="40" rx="12" fill="url(#boot-grad)" />
+          <circle className="boot-hole" cx="48" cy="56" r="4.5" fill="#f3f4fa" />
+          <rect className="boot-hole" x="46" y="56" width="4" height="8" rx="2" fill="#f3f4fa" />
+        </svg>
+        <img className="boot-mark" src="/logo-192.png" alt="" width="96" height="96" />
+      </div>
+      <p className="wordmark">Locked</p>
     </div>
   );
 }
