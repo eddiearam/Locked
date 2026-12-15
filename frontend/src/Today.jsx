@@ -109,10 +109,11 @@ function Chooser({ mission, tracks, error, onPick, onUpdated, onStart }) {
   return (
     <section className="screen">
       <header className="screen-head">
-        <h1>Which week should we play?</h1>
+        <h1>Demo: choose how your week goes</h1>
         <p className="lede">
           Your goal is under {hm(limit)} for {mission.duration_days} days, with {dollars(mission.stake_cents)}{" "}
-          at stake. Pick a path. Then log each day and watch Locked react.
+          at stake. In the real app, Screen Time reports each day for you. Here, pick a week and tap
+          through it.
         </p>
       </header>
 
@@ -121,23 +122,23 @@ function Chooser({ mission, tracks, error, onPick, onUpdated, onStart }) {
       {tracks && (
         <>
           <article className="card scenario">
-            <h2>Stay under</h2>
+            <h2>A good week</h2>
             <p className="lede tight">
-              Screen Time comes in under {hm(limit)} every day. You log all {mission.duration_days} days,
-              the streak holds, and the mission pays out.
+              You stay under {hm(limit)} every day and get paid: your {dollars(mission.stake_cents)} back,
+              plus a share of the pool.
             </p>
             <button className="btn primary block" type="button" onClick={() => onPick("success")}>
-              Play the finished week
+              Play a good week
             </button>
           </article>
           <article className="card scenario">
-            <h2>Miss a day</h2>
+            <h2>A slip-up</h2>
             <p className="lede tight">
-              The first days stay under {hm(limit)}. Day {missDay} goes over, Locked asks you to confirm,
-              and the mission ends.
+              You go over {hm(limit)} on day {missDay} and lose your {dollars(mission.stake_cents)}. It goes
+              to the people who finished.
             </p>
             <button className="btn quiet block" type="button" onClick={() => onPick("failure")}>
-              Play the missed day
+              Play a slip-up
             </button>
           </article>
         </>
