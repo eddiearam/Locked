@@ -1,10 +1,27 @@
 import { useState } from "react";
 import { api, TIER_NAMES } from "./api.js";
 
+// Fitted on the same 490 training users as model v2 (70/30 split, random_state 42).
+// App minutes ≈ -44.66 + 25.90 × screen-on hours + 3.53 × apps installed.
+const APP_MINUTES_INTERCEPT = -44.65836095056305;
+const APP_MINUTES_PER_HOUR = 25.896624472806582;
+const APP_MINUTES_PER_APP = 3.527737958205987;
+
+function appMinutesFromHabits(screenHours, appsInstalled) {
+  if (!(screenHours > 0)) return 0;
+  const raw =
+    APP_MINUTES_INTERCEPT +
+    APP_MINUTES_PER_HOUR * screenHours +
+    APP_MINUTES_PER_APP * appsInstalled;
+  // Training users never exceeded about 1.3× their screen-on minutes.
+  const cap = Math.min(1440, screenHours * 60 * 1.3);
+  return Math.round(Math.min(cap, Math.max(0, raw)));
+}
+
 // Step one: sort the user with model v2, behind the same /api/classify endpoint v1 used.
 export default function Habits({ saved, onSaved, onSetUp, hasActive }) {
   const [form, setForm] = useState(
-    saved?.inputs || { app_usage_minutes: "", screen_on_hours: "", apps_installed: "" }
+    saved?.inputs || { screen_on_hours: "", apps_installed: "" }
   );
   const [result, setResult] = useState(saved?.result || null);
   const [accepted, setAccepted] = useState(Boolean(saved?.accepted));
@@ -18,16 +35,23 @@ export default function Habits({ saved, onSaved, onSetUp, hasActive }) {
     setError("");
     setBusy(true);
     try {
+      const screenHours = Number(form.screen_on_hours);
+      const appsInstalled = Number(form.apps_installed);
+      const inputs = {
+        ...form,
+        app_usage_minutes: appMinutesFromHabits(screenHours, appsInstalled),
+      };
       const body = {
-        app_usage_minutes: Number(form.app_usage_minutes),
-        screen_on_hours: Number(form.screen_on_hours),
-        apps_installed: Number(form.apps_installed),
+        app_usage_minutes: inputs.app_usage_minutes,
+        screen_on_hours: screenHours,
+        apps_installed: appsInstalled,
       };
       const data = await api("/api/classify", { method: "POST", body });
+      setForm(inputs);
       setResult(data);
       const ok = !data.needs_confirmation;
       setAccepted(ok);
-      onSaved({ inputs: form, result: data, accepted: ok });
+      onSaved({ inputs, result: data, accepted: ok });
     } catch (err) {
       setResult(null);
       setError(err.message);
@@ -49,7 +73,7 @@ export default function Habits({ saved, onSaved, onSetUp, hasActive }) {
       <header className="screen-head">
         <h1>Your phone habits</h1>
         <p className="lede">
-          Three numbers from Settings, then Screen Time. Locked uses them to suggest a goal you can
+          Two numbers from Settings, then Screen Time. Locked uses them to suggest a goal you can
           actually hit.
         </p>
       </header>
@@ -67,21 +91,6 @@ export default function Habits({ saved, onSaved, onSetUp, hasActive }) {
             placeholder="e.g. 6.5"
             value={form.screen_on_hours}
             onChange={set("screen_on_hours")}
-            required
-          />
-        </label>
-        <label className="field">
-          <span className="field-name">Time in apps</span>
-          <span className="field-hint">Daily average, in minutes</span>
-          <input
-            inputMode="numeric"
-            type="number"
-            min="0"
-            max="1440"
-            step="1"
-            placeholder="e.g. 320"
-            value={form.app_usage_minutes}
-            onChange={set("app_usage_minutes")}
             required
           />
         </label>
