@@ -23,19 +23,19 @@ export default function History({ onReset }) {
 
       <div className="widgets">
         <div className="card widget">
-          <h2 className="card-title">Missions kept</h2>
+          <span className="label">Missions kept</span>
           <span className="figure big">{t.won}</span>
           <span className="muted">of {t.missions}</span>
         </div>
         <div className="card widget">
-          <h2 className="card-title">Pool bonuses</h2>
+          <span className="label">Pool bonuses</span>
           <span className="figure big gain">+{exactDollars(t.bonus_cents)}</span>
           <span className="muted">{exactDollars(t.forfeited_cents)} forfeited</span>
         </div>
       </div>
 
       {data.missions.length === 0 ? (
-        <div className="card empty">
+        <div className="card">
           <p className="muted">Your missions will show up here once you start one.</p>
         </div>
       ) : (
@@ -67,9 +67,9 @@ export default function History({ onReset }) {
       <div className="reset">
         {resetting ? (
           <>
-            <p className="muted small">This clears your missions so the next tester starts fresh.</p>
+            
             <div className="row">
-              <button className="btn ghost" type="button" onClick={() => setResetting(false)}>
+              <button className="btn soft" type="button" onClick={() => setResetting(false)}>
                 Keep everything
               </button>
               <button className="btn danger" type="button" onClick={onReset}>

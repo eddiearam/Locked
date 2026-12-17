@@ -34,6 +34,12 @@ export function forgetUser() {
 }
 
 export async function api(path, { method = "GET", body } = {}) {
+  if (import.meta.env.VITE_PREVIEW) {
+    const { previewFetch } = await import("./preview-api.js");
+    const r = await previewFetch(path, method, body);
+    if (r.status >= 400) throw new Error(r.body.error);
+    return r.body;
+  }
   let response;
   try {
     response = await fetch(path, {

@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Ring from "./Ring.jsx";
+import Confetti from "./Confetti.jsx";
 import { api, dollars, exactDollars, hm } from "./api.js";
 
-// Step three: live mission. Log each day; the last day (or any day over the limit) settles the pool.
+const DAY_MS = 1250;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let justSettled = null;
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Step three: the live mission. In the demo one tap plays the week; the last day settles the pool.
 export default function Today({ mission, onUpdated, onStart }) {
   if (!mission) {
     return (
@@ -10,12 +16,12 @@ export default function Today({ mission, onUpdated, onStart }) {
         <header className="screen-head">
           <h1>Today</h1>
         </header>
-        <div className="card empty">
+        <div className="card">
           <h2>No mission yet</h2>
-          <p className="muted">
-            Check your habits and Locked will suggest a screen-time limit and a stake that fit you.
+          <p className="muted" style={{ margin: "0 0 16px" }}>
+            Check your habits to get a limit and stake that fit you.
           </p>
-          <button className="btn primary" type="button" onClick={onStart}>
+          <button className="btn primary block" type="button" onClick={onStart}>
             Check my habits
           </button>
         </div>
@@ -23,235 +29,152 @@ export default function Today({ mission, onUpdated, onStart }) {
     );
   }
   if (mission.status !== "active") return <Settled mission={mission} onStart={onStart} />;
-  return <Live mission={mission} onUpdated={onUpdated} onStart={onStart} />;
+  return <Active key={mission.id} mission={mission} onUpdated={onUpdated} onStart={onStart} />;
 }
 
-function scenarioKey(missionId) {
-  return `locked-scenario-${missionId}`;
-}
-
-function storedChoice(missionId) {
-  try {
-    return localStorage.getItem(scenarioKey(missionId));
-  } catch {
-    return null;
-  }
-}
-
-function Live({ mission, onUpdated, onStart }) {
-  const [choice, setChoice] = useState(() => storedChoice(mission.id));
+function Active({ mission, onUpdated, onStart }) {
+  const limit = mission.limit_hours;
   const [tracks, setTracks] = useState(null);
   const [error, setError] = useState("");
+  const [playing, setPlaying] = useState(null);
+  const [shown, setShown] = useState({ day: mission.days_logged + 1, hours: 0 });
+  const [days, setDays] = useState(mission.days);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
 
   useEffect(() => {
-    setChoice(storedChoice(mission.id));
-    setTracks(null);
-    let live = true;
+    alive.current = true;
     api(`/api/missions/${mission.id}/scenarios`)
-      .then((data) => live && setTracks(data))
-      .catch((err) => live && setError(err.message));
+      .then((data) => alive.current && setTracks(data))
+      .catch((err) => alive.current && setError(err.message));
     return () => {
-      live = false;
+      alive.current = false;
     };
   }, [mission.id]);
 
-  function pick(name) {
+  async function play(name) {
+    setPlaying(name);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setError("");
+    const track = tracks[name].days;
+    const pace = reduced() ? 150 : DAY_MS;
+    let latest = mission;
     try {
-      localStorage.setItem(scenarioKey(mission.id), name);
-    } catch {
-      // the choice still lasts for this session
+      for (let i = mission.days_logged; i < track.length; i += 1) {
+        const report = track[i];
+        setShown({ day: report.day, hours: 0 });
+        await wait(80);
+        setShown({ day: report.day, hours: report.screen_hours });
+        await wait(pace);
+        if (!alive.current) return;
+        latest = await api(`/api/missions/${mission.id}/days`, {
+          method: "POST",
+          body: { screen_hours: report.screen_hours },
+        });
+        setDays(latest.days);
+        if (latest.status !== "active") break;
+      }
+      await wait(reduced() ? 0 : 450);
+      justSettled = latest.id;
+      if (alive.current) onUpdated(latest);
+    } catch (err) {
+      setError(err.message);
+      setPlaying(null);
     }
-    setChoice(name);
   }
-
-  if (!choice) {
-    return (
-      <Chooser
-        mission={mission}
-        tracks={tracks}
-        error={error}
-        onPick={pick}
-        onUpdated={onUpdated}
-        onStart={onStart}
-      />
-    );
-  }
-  if (!tracks) {
-    return <p className="muted loading">{error || "Loading today’s screen time…"}</p>;
-  }
-  return <Active mission={mission} dayReport={tracks[choice].days[mission.days_logged]} onUpdated={onUpdated} />;
-}
-
-function Chooser({ mission, tracks, error, onPick, onUpdated, onStart }) {
-  const [busy, setBusy] = useState(false);
-  const [localError, setLocalError] = useState("");
-  const limit = mission.limit_hours;
-  const missDay = tracks?.failure.days.length;
 
   async function changeGoal() {
     setBusy(true);
-    setLocalError("");
     try {
       await api(`/api/missions/${mission.id}`, { method: "DELETE" });
-      try {
-        localStorage.removeItem(scenarioKey(mission.id));
-      } catch {
-        // nothing stored to clear
-      }
       onUpdated(null);
       onStart();
     } catch (err) {
-      setLocalError(err.message);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="screen">
-      <header className="screen-head">
-        <h1>Demo: choose how your week goes</h1>
-        <p className="lede">
-          Your goal is under {hm(limit)} for {mission.duration_days} days, with {dollars(mission.stake_cents)}{" "}
-          at stake. In the real app, Screen Time reports each day for you. Here, pick a week and tap
-          through it.
-        </p>
-      </header>
-
-      {(error || localError) && <p className="error" role="alert">{error || localError}</p>}
-      {!tracks && !error && <p className="muted loading">Building both paths…</p>}
-      {tracks && (
-        <>
-          <article className="card scenario">
-            <h2>A good week</h2>
-            <p className="lede tight">
-              You stay under {hm(limit)} every day and get paid: your {dollars(mission.stake_cents)} back,
-              plus a share of the pool.
-            </p>
-            <button className="btn primary block" type="button" onClick={() => onPick("success")}>
-              Play a good week
-            </button>
-          </article>
-          <article className="card scenario">
-            <h2>A slip-up</h2>
-            <p className="lede tight">
-              You go over {hm(limit)} on day {missDay} and lose your {dollars(mission.stake_cents)}. It goes
-              to the people who finished.
-            </p>
-            <button className="btn quiet block" type="button" onClick={() => onPick("failure")}>
-              Play a slip-up
-            </button>
-          </article>
-        </>
-      )}
-
-      <button className="btn ghost block" type="button" onClick={changeGoal} disabled={busy}>
-        {busy ? "Clearing…" : "Set a different goal"}
-      </button>
-    </section>
-  );
-}
-
-function Active({ mission, dayReport, onUpdated }) {
-  const limit = mission.limit_hours;
-  const day = mission.days_logged + 1;
-  const hours = dayReport?.screen_hours ?? 0;
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const over = hours > limit;
-
-  useEffect(() => {
-    setConfirming(false);
-  }, [day]);
-
-  async function log() {
-    if (over && !confirming) {
-      setConfirming(true);
-      return;
-    }
-    setError("");
-    setBusy(true);
-    try {
-      const updated = await api(`/api/missions/${mission.id}/days`, {
-        method: "POST",
-        body: { screen_hours: hours },
-      });
-      setConfirming(false);
-      onUpdated(updated);
-    } catch (err) {
       setError(err.message);
-    } finally {
       setBusy(false);
     }
   }
 
+  const over = shown.hours > limit;
+  const failDay = tracks?.failure.days.length;
+
   return (
     <section className="screen">
       <header className="screen-head">
-        <h1>Day {day} of {mission.duration_days}</h1>
+        <h1>
+          Day {shown.day} <span className="muted">of {mission.duration_days}</span>
+        </h1>
         <p className="lede">
-          {over
-            ? `Screen Time is over ${hm(limit)}. Your ${dollars(mission.stake_cents)} is on the line.`
-            : `Stay under ${hm(limit)} today to keep your ${dollars(mission.stake_cents)}.`}
+          Stay under {hm(limit)} to keep your {dollars(mission.stake_cents)}.
         </p>
       </header>
 
       <div className="card hero">
-        <Ring used={hours} limit={limit} />
-        <p className={over ? "note warn-text" : "note"}>
-          {over
-            ? `${hm(hours)} today, ${hm(hours - limit)} over your limit.`
-            : `${hm(hours)} today, ${hm(limit - hours)} under your limit.`}
-        </p>
-        <button
-          className={over ? "btn danger block" : "btn primary block"}
-          type="button"
-          onClick={log}
-          disabled={busy || !dayReport}
-        >
-          {busy
-            ? "Logging…"
-            : confirming
-              ? `Log it and forfeit ${dollars(mission.stake_cents)}`
-              : `Log day ${day}`}
-        </button>
-        {confirming && (
-          <p className="note warn-text" role="alert">
-            {hm(hours)} is over your {hm(limit)} limit. Logging it ends the mission.
-          </p>
-        )}
-        {error && <p className="error" role="alert">{error}</p>}
-        <p className="fineprint center">
-          Demo: Screen Time for the path you chose. Logging the day is what you do in the app.
-        </p>
+        <Ring used={shown.hours} limit={limit} />
+        <div className="play">
+          {playing ? (
+            <div className="playing" role="status">
+              <span className="pulse" aria-hidden="true" />
+              {over ? `Over on day ${shown.day}` : `Day ${shown.day}: under your limit`}
+            </div>
+          ) : (
+            <>
+              <div className="play-label">
+                <span>Demo: play the week</span>
+                <button className="link" type="button" onClick={changeGoal} disabled={busy}>
+                  Change goal
+                </button>
+              </div>
+              <div className="row">
+                <button
+                  className="btn primary"
+                  type="button"
+                  disabled={!tracks}
+                  onClick={() => play("success")}
+                >
+                  Good week
+                </button>
+                <button
+                  className="btn soft red"
+                  type="button"
+                  disabled={!tracks}
+                  onClick={() => play("failure")}
+                  aria-label={failDay ? `Slip-up on day ${failDay}` : "Slip-up"}
+                >
+                  Slip-up
+                </button>
+              </div>
+            </>
+          )}
+          {error && <p className="error" role="alert">{error}</p>}
+        </div>
       </div>
 
       <div className="widgets">
         <div className="card widget">
-          <h2 className="card-title">Streak</h2>
-          <span className="figure big">{mission.streak}</span>
-          <span className="muted">of {mission.duration_days} days</span>
-          <div className="days" aria-label={`${mission.streak} days kept so far`}>
-            {Array.from({ length: mission.duration_days }, (_, i) => (
-              <span
-                key={i}
-                className={i < mission.days_logged ? "pip done" : i === mission.days_logged ? "pip now" : "pip"}
-              />
-            ))}
+          <span className="label">Streak</span>
+          <span className="figure big">{days.filter((d) => d.passed).length}</span>
+          <span className="muted small">of {mission.duration_days} days</span>
+          <div className="days" aria-hidden="true">
+            {Array.from({ length: mission.duration_days }, (_, i) => {
+              const d = days[i];
+              const cls = d ? (d.passed ? "pip done" : "pip miss") : i === days.length ? "pip now" : "pip";
+              return <span key={i} className={cls} />;
+            })}
           </div>
         </div>
 
         <div className="card widget">
-          <h2 className="card-title">Your stake</h2>
+          <span className="label">Your stake</span>
           <span className="figure big">{dollars(mission.stake_cents)}</span>
-          <span className="muted">locked until day {mission.duration_days}</span>
+          <span className="muted small">until day {mission.duration_days}</span>
           <span className="lock-line">
             <LockGlyph /> Held, not spent
           </span>
         </div>
 
-        <div className="card widget wide">
-          <h2 className="card-title">This week's pool</h2>
+        <div className="card navy widget wide">
+          <span className="label">This week's pool</span>
           <div className="pool-stats">
             <div>
               <span className="figure">{mission.pool.participants}</span>
@@ -269,15 +192,19 @@ function Active({ mission, dayReport, onUpdated }) {
         </div>
       </div>
 
-      {mission.days.length > 0 && (
+      {days.length > 0 && (
         <div className="card">
-          <h2 className="card-title">Logged so far</h2>
+          <span className="label">Logged</span>
           <ul className="log">
-            {mission.days.map((d) => (
+            {days.map((d) => (
               <li key={d.day}>
                 <span>Day {d.day}</span>
                 <span className="figure">{hm(d.screen_hours)}</span>
-                <span className="good">Under by {hm(limit - d.screen_hours)}</span>
+                {d.passed ? (
+                  <span className="good">Under {hm(limit - d.screen_hours)}</span>
+                ) : (
+                  <span className="bad">Over {hm(d.screen_hours - limit)}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -287,73 +214,92 @@ function Active({ mission, dayReport, onUpdated }) {
   );
 }
 
+function useCountUp(target, run) {
+  const [value, setValue] = useState(run ? 0 : target);
+  useEffect(() => {
+    if (!run || reduced()) {
+      setValue(target);
+      return undefined;
+    }
+    let frame;
+    const t0 = performance.now();
+    const tick = (now) => {
+      const p = Math.min(1, (now - t0) / 1100);
+      setValue(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, run]);
+  return value;
+}
+
 function Settled({ mission, onStart }) {
   const s = mission.settlement;
   const won = mission.status === "won";
   const lastDay = mission.days[mission.days.length - 1];
+  const fresh = useRef(justSettled === mission.id);
+  useEffect(() => {
+    justSettled = null;
+  }, []);
+  const shown = useCountUp(won ? s.payout_cents : mission.stake_cents, fresh.current);
 
   return (
     <section className="screen">
+      {won && fresh.current && <Confetti />}
       <header className="screen-head">
         <h1>{won ? "Mission complete" : "Mission over"}</h1>
         <p className="lede">
           {won
-            ? `You stayed under ${hm(mission.limit_hours)} all ${mission.duration_days} days.`
+            ? `Under ${hm(mission.limit_hours)} all ${mission.duration_days} days.`
             : `Day ${lastDay.day}: ${hm(lastDay.screen_hours)}, over your ${hm(mission.limit_hours)} limit.`}
         </p>
       </header>
 
-      <div className="card payout">
+      <div className={won ? "card payout won" : "card payout lost"}>
         <span className={won ? "figure huge gain" : "figure huge loss"}>
-          {won ? exactDollars(s.payout_cents) : `−${dollars(mission.stake_cents)}`}
+          {won ? exactDollars(shown) : `−${dollars(shown)}`}
         </span>
-        <span className="muted">
-          {won ? "back to you" : "goes to this week's finishers"}
-        </span>
+        <span className="muted">{won ? "back to you" : `to this week's ${s.finishers} finishers`}</span>
         {won && (
           <dl className="breakdown">
             <div>
+              <dt>Stake returned</dt>
+              <dd>{exactDollars(s.returned_cents)}</dd>
+            </div>
+            <div>
+              <dt>Pool share</dt>
+              <dd className="gain">+{exactDollars(s.bonus_cents)}</dd>
+            </div>
+            <div>
               <dt>Screen time cut</dt>
-              <dd className="figure">{hm(s.your_hours_cut)} a day</dd>
-            </div>
-            <div>
-              <dt>Your stake, returned</dt>
-              <dd className="figure">{exactDollars(s.returned_cents)}</dd>
-            </div>
-            <div>
-              <dt>Your share of the pool</dt>
-              <dd className="figure gain">+{exactDollars(s.bonus_cents)}</dd>
+              <dd>{hm(s.your_hours_cut)} a day</dd>
             </div>
           </dl>
         )}
       </div>
 
       <div className="card">
-        <h2 className="card-title">How the pool split</h2>
-        <ol className="split">
-          <li>
-            {s.forfeiters} of {s.participants} people went over their limit and forfeited{" "}
-            <strong>{exactDollars(s.forfeited_cents)}</strong>.
-          </li>
-          <li>
-            Locked kept 15% of the forfeits, <strong>{exactDollars(s.fee_cents)}</strong>. Returned
-            stakes are never charged.
-          </li>
-          <li>
-            The other <strong>{exactDollars(s.shared_cents)}</strong> was shared between the{" "}
-            {s.finishers} finishers by stake times hours cut, so bigger stakes and bigger cuts
-            earn more.
-          </li>
-          {won && (
-            <li>
-              You staked {dollars(mission.stake_cents)} and cut{" "}
-              <strong>{hm(s.your_hours_cut)} a day</strong> on average. That was{" "}
-              {(s.your_share * 100).toFixed(1)}% of the finishers' total, so you got{" "}
-              <strong>{exactDollars(s.bonus_cents)}</strong>.
-            </li>
-          )}
-        </ol>
-        <p className="fineprint">The other people in demo pools are simulated.</p>
+        <span className="label">How the pool split</span>
+        <div className="split">
+          <div>
+            <span className="figure loss">{exactDollars(s.forfeited_cents)}</span>
+            <span className="muted">from {s.forfeiters} who went over</span>
+          </div>
+          <div>
+            <span className="figure">{exactDollars(s.fee_cents)}</span>
+            <span className="muted">Locked's 15%</span>
+          </div>
+          <div>
+            <span className="figure gain">{exactDollars(s.shared_cents)}</span>
+            <span className="muted">shared by {s.finishers} finishers</span>
+          </div>
+        </div>
+        {won && (
+          <p className="share-line">
+            Your share: <strong>{(s.your_share * 100).toFixed(1)}%</strong>, set by your stake × hours cut.
+          </p>
+        )}
       </div>
 
       <button className="btn primary block" type="button" onClick={onStart}>

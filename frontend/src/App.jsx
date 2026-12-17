@@ -101,7 +101,7 @@ export default function App() {
     <div className="app">
       {booting && <Boot />}
       <div className="topbar">
-        <img src="/logo-64.png" alt="" width="28" height="28" />
+        <img src={`${import.meta.env.BASE_URL}logo-64.png`} alt="" width="28" height="28" />
         <span className="wordmark">Locked</span>
       </div>
 
@@ -180,7 +180,7 @@ function Boot() {
           <circle className="boot-hole" cx="48" cy="56" r="4.5" fill="#f3f4fa" />
           <rect className="boot-hole" x="46" y="56" width="4" height="8" rx="2" fill="#f3f4fa" />
         </svg>
-        <img className="boot-mark" src="/logo-192.png" alt="" width="96" height="96" />
+        <img className="boot-mark" src={`${import.meta.env.BASE_URL}logo-192.png`} alt="" width="96" height="96" />
       </div>
       <p className="wordmark">Locked</p>
     </div>
@@ -190,30 +190,38 @@ function Boot() {
 function Welcome({ onStart }) {
   return (
     <div className="welcome">
-      <img className="welcome-logo" src="/logo-192.png" alt="Locked" width="112" height="112" />
-      <h1>Put money on your screen time.</h1>
-      <p className="lede">
-        Blockers are easy to tap past. Locked gives your daily limit something real at stake.
-      </p>
+      <img className="welcome-logo" src={`${import.meta.env.BASE_URL}logo-192.png`} alt="Locked" width="88" height="88" />
+      <h1 className="grad-text">Stake on less screen time.</h1>
+      <p className="lede">Earn it back, plus more.</p>
       <ol className="steps">
         <li>
-          <strong>Check your habits.</strong>
-          <span>Three numbers from Screen Time tell us what kind of user you are.</span>
+          <span className="step-icon"><HabitsIcon /></span>
+          Check your habits
         </li>
         <li>
-          <strong>Stake on a daily limit.</strong>
-          <span>We suggest a limit and stake that fit you. You choose.</span>
+          <span className="step-icon"><LockIcon /></span>
+          Lock a stake on a daily limit
         </li>
         <li>
-          <strong>Stay under, every day.</strong>
-          <span>Finish and get your stake back, plus a share of what quitters forfeit. The more you cut, the bigger your share.</span>
+          <span className="step-icon"><TodayIcon /></span>
+          Stay under, get paid
         </li>
       </ol>
+      <div className="grow" />
       <button className="btn primary block" type="button" onClick={onStart}>
         Get started
       </button>
-      <p className="fineprint center">Demo version. No real money moves.</p>
+      <p className="fineprint center">Demo. No real money moves.</p>
     </div>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="10" width="16" height="11" rx="3" fill="currentColor" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2.4" />
+    </svg>
   );
 }
 
