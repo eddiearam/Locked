@@ -1585,18 +1585,6 @@ input {
 }
 
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-
-  .boot {
-    display: none;
-  }
-}
 
 .field input::-webkit-outer-spin-button,
 .field input::-webkit-inner-spin-button {

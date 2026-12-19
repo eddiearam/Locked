@@ -175,8 +175,9 @@ export default function Setup({ result, onCreated, onBack }) {
   );
 }
 
+// The demo keeps the same pacing on every device, including phones with Reduce Motion on.
 function reduced() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return false;
 }
 
 function LockGlyph({ size = 22 }) {

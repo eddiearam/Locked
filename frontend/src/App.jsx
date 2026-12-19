@@ -30,9 +30,7 @@ export default function App() {
   const [tab, setTab] = useState("today");
   const [setupFor, setSetupFor] = useState(null);
   const [error, setError] = useState("");
-  const [booting, setBooting] = useState(
-    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  const [booting, setBooting] = useState(true);
 
   useEffect(() => {
     if (!booting) return undefined;

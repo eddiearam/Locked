@@ -6,7 +6,8 @@ import { api, dollars, exactDollars, hm } from "./api.js";
 const DAY_MS = 1250;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let justSettled = null;
-const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// The demo keeps the same pacing on every device, including phones with Reduce Motion on.
+const reduced = () => false;
 
 // Step three: the live mission. In the demo one tap plays the week; the last day settles the pool.
 export default function Today({ mission, onUpdated, onStart }) {
